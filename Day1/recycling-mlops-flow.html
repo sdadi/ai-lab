@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recycling MLOps Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: a calm flow simulator; the picture carries the story, words are short captions
+   IDEA a recycling plant's control board with a moving tag and drawn arrows, beside a numbered run sheet
+   PICTURE the plant board: live counters row + four bin-coloured lanes; red arrows draw each sub-step's route and the tag travels it
+   COLOUR white or near-black ground; lanes blue, yellow, orange, green; red for the route, the tag and "changed"
+   TYPE Barlow Semi Condensed 700 + Barlow; monospace for file names and code
+   LAYOUT laptop: board left, run sheet right, all in one screen; under 1000px board then run sheet, Back/Next fixed at the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1215);--ink:light-dark(#13171c,#e8edf1);--mut:light-dark(#566170,#9ba6b2);--line:light-dark(#dde2e8,#2b313a);--panel:light-dark(#f4f6f8,#171b21);--blue:light-dark(#1f5fc8,#5b93f0);--blueT:light-dark(#e8effc,#13213a);--yel:light-dark(#c98f00,#f0bb2e);--yelT:light-dark(#fff3cf,#2a2310);--org:light-dark(#d4511b,#f07a48);--orgT:light-dark(#fde8de,#2e1a10);--grn:light-dark(#11804a,#3fbf7c);--grnT:light-dark(#e2f3e8,#0f2519);--red:#e63312;--redT:light-dark(#fdebe7,#35140f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.st b,.lc b{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif;letter-spacing:-.01em}
+.band{padding-block:clamp(14px,2.4vw,30px);padding-inline:max(3vw,16px)}
+.wrap{max-width:1320px;margin-inline:auto}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-bottom:4px}
+.top h1{font-size:clamp(26px,3.2vw,38px);line-height:1.05;margin:0 0 4px;text-wrap:balance}
+.top p{margin:0 0 10px;color:var(--mut);max-width:90ch}
+.chips{display:flex;flex-wrap:wrap;gap:6px 16px}
+.ph{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ph>span{font-size:13px;color:var(--mut);margin-right:2px;white-space:nowrap}
+.ph button{width:34px;height:34px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);font-size:14px;font-weight:700}
+.ph button.done{border-color:var(--ink)}
+.ph button.on{background:var(--red);border-color:var(--red);color:#fff}
+</style>
+<header class="band top"><div class="wrap">
+  <h1>Recycling sorter: the whole system as a flow</h1>
+  <p>Press Next (or the → key). The red arrows and tag show where data moves; the list on the right says what happens, in which file and function. The panel under the map shows what each file, request or object actually looks like at that step.</p>
+  <div class="chips" id="chips"></div>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);grid-template-areas:"board sheet" "data sheet";gap:16px 22px;align-items:start}
+#board{grid-area:board}.sheet{grid-area:sheet}#data{grid-area:data}
+.board{position:relative;background:var(--panel);border-radius:16px;padding:10px}
+.live{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:8px}
+.lc{position:relative;background:#1a1f25;color:#eef2f5;border:2px solid #1a1f25;border-radius:11px;padding:6px 9px;transition:opacity .3s,border-color .3s}
+.lc b{font-size:15px;display:block;line-height:1.2}
+.lc small{font-size:12.5px;color:#b3bfcb;display:block;line-height:1.3}
+.lc.ghost{opacity:.45}
+.pill{display:inline-block;font-size:12.5px;font-weight:600;border-radius:20px;padding:0 8px;margin:3px 0 1px;background:#3a434e;color:#eef2f5}
+.pill.ok{background:#3ecf7a;color:#08130c}.pill.wait{background:#f2b01e;color:#1a1300}.pill.del{background:#7a8591;color:#0d1013}
+.mach{display:flex;gap:3px;margin-top:3px;flex-wrap:wrap}
+.mach span{flex:1 1 60px;font-size:12px;border-radius:5px;padding:1px 5px;line-height:1.3}
+.mach .bl{background:#244a86}.mach .gr{background:#1d6b44}.mach .dim{border:1.5px dashed #7fb89b}
+.big{font-family:"Barlow Semi Condensed",sans-serif;font-size:30px;font-weight:700;line-height:1;margin:3px 0 1px;font-variant-numeric:tabular-nums}
+.drow{display:grid;grid-template-columns:1fr auto;gap:0 6px;font-size:12.5px;color:#c9d3dc;line-height:1.35}
+.drow em{font-style:normal;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+.lanes{display:grid;gap:7px}
+.lane{background:var(--t);border-radius:12px;padding:6px 9px 9px}
+.lane.b{--c:var(--blue);--t:var(--blueT)}.lane.p{--c:var(--yel);--t:var(--yelT)}.lane.l{--c:var(--org);--t:var(--orgT)}.lane.r{--c:var(--grn);--t:var(--grnT)}
+.lh{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;margin-bottom:5px;font-size:13px}
+.lh b{font-family:"Barlow Semi Condensed",sans-serif;font-size:16px}
+.lh b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px}
+.lh span{color:var(--mut)}
+.lh em{margin-left:auto;font-style:normal;font-weight:600;background:var(--bg);border-radius:20px;padding:0 9px;white-space:nowrap}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.row.r3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.st{position:relative;background:var(--bg);border:2px solid var(--c);border-radius:9px;padding:5px 8px;min-height:54px;display:flex;flex-direction:column;justify-content:center;transition:opacity .3s,box-shadow .3s}
+.st b{font-size:15px;line-height:1.15}
+.st small{font-size:12px;color:var(--mut);line-height:1.25;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.st:not(:last-child)::after{content:"→";position:absolute;right:-15px;top:50%;transform:translateY(-50%);color:var(--c);font-weight:700;font-size:14px}
+.st.ghost{border-style:dashed;border-color:color-mix(in srgb,var(--c) 40%,transparent);background:transparent;opacity:.45}
+.st.dim{opacity:.55}
+.st.on{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 32%,transparent);opacity:1}
+.st.here,.lc.here{outline:3px solid var(--red);outline-offset:2px}
+.tag::before{position:absolute;top:-10px;right:6px;font-size:11.5px;font-weight:700;color:#fff;background:var(--red);border-radius:6px;padding:0 6px;line-height:17px;z-index:3;font-family:Barlow,sans-serif}
+.tag.chg::before{content:"changed"}
+.tag.new::before{content:"built now"}
+.lc.on{border-color:#9fb3c8}
+.lc.chg{border-color:var(--red)}
+.slots{display:flex;gap:3px;margin-top:3px}
+.slots i{width:13px;height:13px;border-radius:3px;border:1.5px solid var(--c)}
+.slots i.f{background:var(--c)}
+.wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
+.wire line{stroke:var(--red);stroke-width:2.5;stroke-dasharray:7 5;stroke-linecap:round}
+.tok{position:absolute;left:0;top:0;z-index:5;display:flex;align-items:center;gap:5px;background:#fff;color:#13171c;border:2.5px solid var(--red);border-radius:20px;padding:1px 9px 1px 3px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.25);transition:transform .5s cubic-bezier(.5,0,.2,1),opacity .25s;pointer-events:none}
+.tok svg{width:21px;height:21px;flex:none}
+.tok.off{opacity:0}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "sheet" "data"}}
+@media(max-width:640px){.live{grid-template-columns:1fr 1fr}.row,.row.r3{grid-template-columns:1fr 1fr;gap:8px}.st::after{display:none}.lh em{margin-left:0}.big{font-size:26px}}
+</style>
+<main class="band" style="padding-top:10px"><div class="wrap main">
+  <section class="board" id="board" aria-label="System map">
+    <div class="live">
+      <div class="lc" id="st-ep"><b>Endpoint</b><small class="mono">inference.py</small><span class="pill" id="epPill">Not created</span><small id="epLine"></small><div class="mach" id="epMach"></div></div>
+      <div class="lc" id="st-score"><b>Score to beat</b><small class="mono">current_metrics.json</small><div class="big" id="scVal">—</div><small id="scLine"></small></div>
+      <div class="lc" id="st-run"><b>Pipeline</b><small>SageMaker Pipelines</small><span class="pill" id="runPill">Not created</span><small id="runLine"></small></div>
+      <div class="lc" id="st-cw"><b>Dashboard</b><small>CloudWatch</small><div id="dash"></div></div>
+    </div>
+    <div class="lanes">
+      <div class="lane b">
+        <div class="lh"><b>Build the model</b><span>notebook + GPU</span><em>deploy → Endpoint</em></div>
+        <div class="row">
+          <div class="st" id="st-nb"><b>Notebook</b><small>Studio · .ipynb</small></div>
+          <div class="st" id="st-data"><b>Photos</b><small>S3 · datasets/</small></div>
+          <div class="st" id="st-train"><b>Training job</b><small>GPU · train.py</small></div>
+          <div class="st" id="st-tar"><b>model.tar.gz</b><small>S3 · the model</small></div>
+        </div>
+      </div>
+      <div class="lane p">
+        <div class="lh"><b>Public API</b><span>every photo</span><em>ask → Endpoint</em></div>
+        <div class="row r3">
+          <div class="st" id="st-app"><b>App</b><small>calls the URL</small></div>
+          <div class="st" id="st-api"><b>API Gateway</b><small>POST /classify</small></div>
+          <div class="st" id="st-lam"><b>API Lambda</b><small>lambda_<wbr>api_<wbr>handler.py</small><small id="lamRule"></small></div>
+        </div>
+      </div>
+      <div class="lane l">
+        <div class="lh"><b>Unsure photos</b><span>under 65% sure</span><em>start → pipeline ↓</em></div>
+        <div class="row r3">
+          <div class="st" id="st-tray"><b>Unsure tray</b><small id="trayLine">S3 · pending/</small><span class="slots" id="slots"><i></i><i></i><i></i></span></div>
+          <div class="st" id="st-claude"><b>Claude</b><small>Amazon Bedrock</small></div>
+          <div class="st" id="st-batch"><b>Batch folder</b><small>S3 · batches/</small></div>
+        </div>
+      </div>
+      <div class="lane r">
+        <div class="lh"><b>Retraining pipeline</b><span>runs on its own</span><em>swap → Endpoint</em></div>
+        <div class="row">
+          <div class="st" id="st-p1"><b>1 · Train</b><small>GPU · train.py</small></div>
+          <div class="st" id="st-p2"><b>2 · Referee</b><small>compare_<wbr>model_<wbr>metrics.py</small></div>
+          <div class="st" id="st-p3"><b>3 · Gate</b><small>better?</small></div>
+          <div class="st" id="st-p4"><b>4 · Deploy</b><small>lambda_<wbr>deploy_<wbr>model.py</small></div>
+        </div>
+      </div>
+    </div>
+    <svg class="wire" id="wire" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#e63312"/></marker></defs><g id="wg"></g></svg>
+    <div class="tok off" id="tok" aria-hidden="true"><svg viewBox="0 0 28 28"><rect x="3" y="5" width="22" height="18" rx="2" fill="#dff1ff" stroke="#13171c" stroke-width="1.6"/><circle cx="19" cy="10.5" r="2.4" fill="#f2b01e"/><path d="M4 21l6-7 4 4 3-3 7 6" fill="#3fbf7c" stroke="#13171c" stroke-width="1.4" stroke-linejoin="round"/></svg><span id="tokT"></span></div>
+  </section>
+
+  <style>
+  .sheet{position:sticky;top:10px}
+  .meta{margin:0;font-size:13.5px;font-weight:600;color:var(--mut)}
+  .sheet h2{font-size:clamp(24px,2.4vw,30px);line-height:1.08;margin:4px 0 6px;text-wrap:balance}
+  .why{margin:0 0 12px;font-size:16px;color:var(--ink);background:var(--panel);border-radius:10px;padding:8px 12px}
+  .subs{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+  .subs li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:9px;padding:6px 8px;border-radius:10px;cursor:pointer;transition:opacity .2s,background .2s}
+  .subs li:hover{background:var(--panel)}
+  .subs .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;border:1.5px solid var(--line);background:var(--bg)}
+  .subs .c{font-size:16px;line-height:1.3}
+  .subs .f{display:block;font-size:12.5px;color:var(--mut);margin-top:1px;overflow-wrap:anywhere}
+  .subs li.done .n{background:var(--grnT);border-color:var(--grn);color:var(--grn)}
+  .subs li.todo{opacity:.5}
+  .subs li.cur{background:var(--redT)}
+  .subs li.cur .n{background:var(--red);border-color:var(--red);color:#fff}
+  .subs li.cur .c{font-weight:700}
+  .subs li.warn.cur{background:var(--yelT)}
+  .subs pre{margin:6px 0 2px;background:#0f1720;color:#e6edf3;border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+  .subs pre .c2{color:#8fd19e}
+  .ctl{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  .ctl button{min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:700}
+  .ctl .nx{background:var(--ink);color:var(--bg);border-color:var(--ink);margin-left:auto}
+  .ctl button:disabled{opacity:.4;cursor:default}
+  .ctl span{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .ref{margin-top:10px;background:var(--panel);border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+  .ref label{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:15px;flex-wrap:wrap}
+  .ref input{width:100%;accent-color:var(--grn);height:30px}
+  .verdict{border-radius:8px;padding:8px 10px;font-weight:700}
+  .verdict.y{background:var(--grnT);color:var(--grn)}.verdict.n{background:var(--orgT);color:var(--org)}
+  .mbar{display:none}
+  @media(max-width:1000px){.sheet{position:static}.mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:8px;align-items:center;padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-top:1px solid var(--line)}.mbar button{min-height:46px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:700}.mbar .nx{margin-left:auto;background:var(--ink);color:var(--bg);border-color:var(--ink)}.mbar span{font-size:14px;color:var(--mut)}body{padding-bottom:80px}}
+  </style>
+  <section class="sheet" id="sheet" aria-live="polite">
+    <p class="meta" id="meta"></p>
+    <h2 id="stTitle"></h2>
+    <p class="why" id="why"></p>
+    <ol class="subs" id="subs"></ol>
+    <div id="extra"></div>
+    <div class="ctl">
+      <button type="button" id="prev">← Back</button>
+      <button type="button" id="play">Play stage</button>
+      <span id="cnt"></span>
+      <button type="button" class="nx" id="next">Next →</button>
+    </div>
+  </section>
+  <style>
+  #data{background:var(--panel);border-radius:16px;padding:12px 12px 14px;scroll-margin-top:10px}
+  .dtop{margin:0 2px 10px}
+  .dtop h2{font-size:22px;line-height:1.1;margin:0 0 2px}
+  .dtop p{margin:0;font-size:14.5px;color:var(--mut)}
+  .dgrid{display:grid;gap:10px}
+  .dcard{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .dh{display:flex;gap:8px;align-items:center;padding:8px 12px 2px;flex-wrap:wrap}
+  .kind{font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;white-space:nowrap}
+  .k-s3{background:var(--orgT);color:var(--org)}.k-http{background:var(--yelT);color:light-dark(#7a5600,#f0bb2e)}.k-py{background:var(--blueT);color:var(--blue)}.k-fs{background:var(--grnT);color:var(--grn)}.k-log,.k-set{background:var(--panel);color:var(--ink);border:1px solid var(--line)}.k-aws{background:var(--ink);color:var(--bg)}.k-br{background:var(--redT);color:var(--red)}
+  .dn{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;font-size:14px;overflow-wrap:anywhere}
+  .dw{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--mut);padding:0 12px 6px;overflow-wrap:anywhere}
+  .dcard pre{margin:0;padding:9px 12px 10px;font-size:12.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);background:light-dark(#fbfcfd,#12161b)}
+  .jk{color:var(--blue)}.jc{color:var(--grn)}
+  .dnote{margin:0;padding:6px 12px 9px;font-size:13.5px;color:var(--mut);border-top:1px dashed var(--line)}
+  .seed{display:inline-block;margin-top:4px;font:inherit;font-size:13.5px;font-weight:600;color:var(--red);background:none;border:0;padding:2px 0;min-height:30px;text-decoration:underline;text-underline-offset:3px;text-align:left}
+  </style>
+  <section id="data" aria-live="polite">
+    <div class="dtop"><h2>What the data looks like</h2><p id="dHead"></p></div>
+    <div class="dgrid" id="dCards"></div>
+  </section>
+</div></main>
+<nav class="mbar" aria-label="Step controls"><button type="button" id="mprev">← Back</button><span id="mcnt"></span><button type="button" class="nx" id="mnext">Next →</button></nav>
+
+<style>
+.ex{border-top:1px solid var(--line)}
+.ex h2{font-size:clamp(26px,3vw,34px);line-height:1.05;margin:0 0 4px}
+.ex .wrap>p{margin:0 0 14px;color:var(--mut);max-width:72ch}
+.one{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px;counter-reset:o}
+.one li{counter-increment:o;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.one li::before{content:counter(o);width:30px;height:30px;border-radius:8px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:14px}
+.one b{font-family:"Barlow Semi Condensed",sans-serif;font-size:17px;display:block}
+.one span{color:var(--ink)}
+.one li:hover b{color:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:14px;color:var(--mut);font-weight:600;border-bottom:1.5px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td code{font-size:14px;font-weight:600}
+.tw{overflow-x:auto}
+@media(max-width:760px){.one{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mut);font-size:13px}}
+</style>
+<section class="band ex" id="explain"><div class="wrap">
+  <h2>Explain the whole system in one minute</h2>
+  <p>One line per stage. Read them in order and you have told the full story. Click a line to see it on the map.</p>
+  <ol class="one" id="one"></ol>
+</div></section>
+
+<section class="band ex" id="files"><div class="wrap">
+  <h2>Which file runs where</h2>
+  <p>The code base is spread over five kinds of computer. This is the whole map.</p>
+  <div class="tw"><table class="stack"><thead><tr><th>File</th><th>Runs on</th><th>Job</th><th>Stages</th></tr></thead><tbody id="fileRows"></tbody></table></div>
+</div></section>
+
+<footer class="band" style="color:var(--mut);font-size:14px;border-top:1px solid var(--line)"><div class="wrap">Built from your guide “Recycling sorter that retrains itself · MLOps on AWS”. Numbers are from your run on 2 Dec 2026; code is shortened to the key lines.</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PH=["Build the first model","Build the loop","Photos arrive","Retrain and swap","Results"];
+
+const ST=[
+{t:"Get the photos into S3",ph:0,g:"guide Steps 4–6",why:"The notebook is a remote control. It collects the photos and puts them in S3, where AWS machines can read them.",subs:[
+ {c:"Find the region, IAM role and S3 bucket",f:"notebook · STEP 4",code:`ROLE = sagemaker.get_execution_role()   # the badge jobs wear
+BUCKET = session.default_bucket()       # sagemaker-us-east-1-<account>`,chip:"names",path:["nb"],set:{build:["nb"]}},
+ {c:"Download 3,107 labelled photos in 11 bins",f:"notebook · STEP 5 · load_with_backoff()",code:`raw = load_dataset("viola77data/recycling-dataset")   # 255–300 photos per bin`,chip:"3,107 photos",path:["nb"]},
+ {c:"Upload them to S3",f:"notebook · STEP 6 · session.upload_data()",code:`DATASET_S3_URI = session.upload_data(path="/tmp/recycling-hf-dataset", ...)
+# s3://…/recycling-classifier-course/datasets/recycling-hf-dataset`,chip:"3,107 photos",path:["nb","data"],set:{build:["data"]}}
+]},
+{t:"Train the first model on a rented GPU",ph:0,g:"guide Steps 7–8 · train.py",why:"SageMaker rents a GPU for a few minutes, runs train.py, saves the result as model.tar.gz and switches the machine off.",subs:[
+ {c:"Notebook orders a training job",f:"notebook · STEP 8 · estimator.fit()",code:`estimator = HuggingFace(entry_point="train.py", instance_type="ml.g4dn.xlarge", ...)
+estimator.fit({"dataset": DATASET_S3_URI})`,chip:"run train.py",path:["nb","train"],set:{build:["train"]}},
+ {c:"SageMaker copies the photos onto the GPU machine",f:"SageMaker · /opt/ml/input/data/dataset",code:`/opt/ml/input/data/dataset/   # photos from S3
+/opt/ml/code/train.py         # your scripts/ folder`,chip:"3,107 photos",path:["data","train"]},
+ {c:"First run: no Claude-labelled photos to add",f:"train.py · get_feedback_batch_uri()",code:`low_confidence_s3_uri = get_feedback_batch_uri()   # "" on the first run
+extra_ds = download_extra_examples(low_confidence_s3_uri, ...)   # None`,chip:"no extras",path:["train"]},
+ {c:"Split: 512 photos to study, 128 for the exam",f:"train.py · train_test_split()",code:`split = raw["train"].train_test_split(test_size=0.2, seed=42)   # same exam every run
+# shortcut keeps 512 study + 128 exam photos`,chip:"512 + 128",path:["train"]},
+ {c:"Fine-tune Google’s ViT for 11 bins (64 steps)",f:"train.py · Trainer.train()",code:`model = AutoModelForImageClassification.from_pretrained(
+    "google/vit-base-patch16-224-in21k", num_labels=11, ...)
+trainer.train()`,chip:"learning",path:["train"]},
+ {c:"Exam: 56 of 128 right → accuracy 0.4375",f:"train.py · compute_metrics()",code:`predictions = np.argmax(logits, axis=-1)
+accuracy = np.mean(predictions == labels)   # 0.4375`,chip:"0.4375",path:["train"]},
+ {c:"Save → SageMaker uploads model.tar.gz, machine off",f:"train.py · trainer.save_model()",code:`trainer.save_model("/opt/ml/model")   # + eval_metrics.json, code/inference.py
+# 285 s billed ≈ $0.06`,chip:"model.tar.gz",path:["train","tar"],set:{build:["tar"]}}
+]},
+{t:"Save the score to beat",ph:0,g:"guide Step 8",why:"The live model’s exam score is saved in S3. Every future model has to beat it before it may go live.",subs:[
+ {c:"Open model.tar.gz, read eval_metrics.json",f:"notebook · seed_current_metrics_from_model_artifact()",code:`with tarfile.open(local_tar, "r:gz") as tar:
+    ...  # eval_metrics.json → {"accuracy": 0.4375, ...}`,chip:"0.4375",path:["tar","nb"]},
+ {c:"Write it to S3 as current_metrics.json",f:"notebook · s3_client.put_object()",code:`s3_client.put_object(Key=".../model-registry/current_metrics.json",
+                     Body=json.dumps(metrics))`,chip:"0.4375",path:["nb","score"],set:{score:.4375}}
+]},
+{t:"Put the model online and test it",ph:0,g:"guide Steps 9–10 · inference.py",why:"An endpoint is an always-on machine with a fixed name that answers “what is in this photo?”.",subs:[
+ {c:"Deploy: start ml.m5.large with model.tar.gz",f:"notebook · STEP 9 · model.deploy()",code:`model = HuggingFaceModel(model_data=estimator.model_data, entry_point="inference.py", ...)
+predictor = model.deploy(instance_type="ml.m5.large", endpoint_name=ENDPOINT_NAME)`,chip:"model.tar.gz",path:["tar","ep"],set:{ep:{st:"start"}}},
+ {c:"Endpoint loads the model once, then waits (5–8 min)",f:"inference.py · model_fn()",code:`def model_fn(model_dir):            # runs ONCE at start
+    model = AutoModelForImageClassification.from_pretrained(model_dir)`,chip:"InService",path:["ep"],set:{ep:{st:"in",m:1}}},
+ {c:"Test with crushed cans: disposable plates, 10.75%",f:"notebook · STEP 10 · predictor.predict()",code:`result = predictor.predict({"image": img_b64})
+# predict_fn: 11 scores → softmax → top 5`,chip:"cans photo",path:["nb","ep","nb"]},
+ {c:"This test skips the Lambda: no 65% check, nothing saved",f:"only photos sent through the public API reach the tray",code:"",chip:"not saved",path:["nb"],warn:1}
+]},
+{t:"Build the loop (nothing runs yet)",ph:1,g:"guide Steps 11–17",why:"You build and connect the machines of the loop. They stay idle until unsure photos arrive.",subs:[
+ {c:"Dashboard with 3 numbers, empty for now",f:"notebook · STEP 11 · put_dashboard()",code:`Confidence · LowConfidenceCount · RetrainingStarted`,lit:["cw"],set:{dash:"empty"}},
+ {c:"Two Lambda functions: API supervisor and deployer",f:"cloudshell/lambda_code.sh",code:`recycling-classify-api   ← lambda_api_handler.py
+recycling-deploy-model   ← lambda_deploy_model.py`,lit:["lam","p4"],set:{build:["lam","p4"]}},
+ {c:"Each piece gets only the permissions it needs",f:"cloudshell/iam.sh",code:`API Lambda:    call endpoint · low-confidence/ · Bedrock · start pipeline
+Deploy Lambda: create model + config · update OUR endpoint`,lit:["lam","p4"]},
+ {c:"Pipeline recipe saved: train → referee → gate → deploy",f:"pipeline_definition.py · pipeline.upsert()",code:`LowConfidenceS3Uri = ParameterString(...)   # filled in when a run starts
+steps = [train, compare, condition → deploy]`,lit:["p1","p2","p3","p4","run"],set:{build:["p1","p2","p3"],run:{st:"saved"}}},
+ {c:"Lambda rules: unsure below 0.65, retrain at 3",f:"cloudshell/lambda_env.sh",code:`"CONFIDENCE_THRESHOLD": "0.65"
+"MIN_RETRAIN_ITEMS": "3"`,lit:["lam"],set:{rules:1}},
+ {c:"Public URL: POST /classify runs the API Lambda",f:"API Gateway (console)",code:`POST https://abc123.execute-api.us-east-1.amazonaws.com/classify`,lit:["app","api","lam"],set:{build:["app","api"]}}
+]},
+{t:"Photo 1: the cans go into the tray",ph:2,g:"guide Step 18 · lambda_api_handler.py",why:"Every photo now goes through the API Lambda. Photos the model is unsure about are kept to learn from.",subs:[
+ {c:"App sends the photo to the public URL",f:"notebook · STEP 18 · classify(url)",code:`requests.post(API_URL, json={"image": img_b64, "content_type": "image/jpeg"})`,chip:"cans photo",path:["app","api"]},
+ {c:"API Gateway runs the Lambda with the request",f:"lambda_handler(event) → _parse_request()",code:`image_bytes, content_type, threshold = _parse_request(event)   # threshold 0.65`,chip:"event",path:["api","lam"]},
+ {c:"Lambda asks the endpoint: disposable plates, 0.107",f:"_invoke_endpoint()",code:`runtime.invoke_endpoint(EndpointName="recycling-classifier-course-endpoint", Body=...)`,chip:"0.107",path:["lam","ep","lam"]},
+ {c:"0.107 < 0.65 → unsure → save it in the tray",f:"_save_low_confidence_example()",code:`if confidence < threshold:
+    # pending/83a77cec…/image.jpg + prediction.json`,chip:"cans",path:["lam","tray"],set:{build:["tray"],tray:1}},
+ {c:"Tray has 1, needs 3 → don’t retrain yet",f:"_maybe_label_and_start_retraining()",code:`if len(examples) < min_items:       # 1 < 3
+    return {"started": False, "pending_examples": 1}`,chip:"1 of 3",path:["tray","lam"]},
+ {c:"Send 3 numbers to the dashboard, answer 200",f:"_emit_metric()",code:`_emit_metric(0.107, low_confidence=True, retraining_started=False)
+return {"statusCode": 200, "body": json.dumps(response)}`,chip:"200 OK",path:["lam","cw","app"],set:{dash:["0.107",1,0]}}
+]},
+{t:"Photos 2 and 3 fill the tray",ph:2,g:"guide Step 19",why:"Every photo takes the same route. The 3rd unsure photo fills the tray, and the same Lambda call goes on to start retraining.",subs:[
+ {c:"Glass bottles: hard plastic, 11% → tray 2 of 3",f:"same route as photo 1",code:`200 hard plastic 11% unsure -> {'started': False, 'pending_examples': 2}`,chip:"bottles",path:["app","api","lam","ep","lam","tray"],set:{tray:2,dash:["0.11",2,0]}},
+ {c:"Coffee cup: takeaway cups, 12% → tray 3 of 3",f:"same route",code:`# pending/ now holds 3 complete photos`,chip:"coffee cup",path:["app","api","lam","ep","lam","tray"],set:{tray:3}},
+ {c:"3 of 3 → the Lambda carries on instead of answering",f:"_maybe_label_and_start_retraining()",code:`if len(examples) < min_items:   # 3 < 3 is False
+    return ...                  # skipped → go on`,chip:"3 of 3: go",path:["tray","lam"]}
+]},
+{t:"Claude labels them, retraining starts",ph:2,g:"guide Step 19 · same Lambda call",why:"Retraining needs the right answers, so Claude labels each unsure photo with one of the 11 bins. Then the pipeline starts. The 4th photo starts a new tray.",subs:[
+ {c:"Take a lock so only one retraining can start",f:"_try_create_lock()",code:`s3.put_object(Key=".../locks/retrain.lock", IfNoneMatch="*")   # create only if missing`,chip:"lock",path:["lam","tray"]},
+ {c:"Claude labels them: aluminium, glass, takeaway cups",f:"_bedrock_label_image()",code:`bedrock.converse(modelId="global.anthropic.claude-sonnet-4-6",
+    messages=[photo, "Choose exactly one label from this allowed list ..."])`,chip:"3 labels",path:["tray","lam","claude","lam"],set:{build:["claude"]}},
+ {c:"Move photos + label.json into one batch folder",f:"_copy_selected_to_batch()",code:`# batches/ef5102ce…/<photo>/image.jpg, prediction.json, label.json
+# originals deleted from pending/ → tray empty`,chip:"3 photos",path:["tray","batch"],set:{build:["batch"],tray:0}},
+ {c:"Start the pipeline with the batch folder as input",f:"sm.start_pipeline_execution()",code:`sm.start_pipeline_execution(PipelineName="recycling-classifier-course-pipeline",
+    PipelineParameters=[{"Name": "LowConfidenceS3Uri", "Value": batch_s3_uri}])`,chip:"batch folder",path:["batch","p1"],set:{run:{st:"run",at:"station 1"}}},
+ {c:"Delete the lock, answer the app: started: true",f:"finally + _emit_metric()",code:`200 takeaway cups 12% unsure -> {'started': True, 'examples': 3}`,chip:"started",path:["lam","cw","app"],set:{dash:["0.12",3,1]}},
+ {c:"Photo 4, AA batteries: 10% → a new tray starts, 1 of 3",f:"same STEP 19 cell · same route",code:`200 batteries 10% unsure -> {'started': False, 'pending_examples': 1, 'required_examples': 3}`,chip:"batteries",path:["app","api","lam","ep","lam","tray"],set:{tray:1,dash:["0.10",4,1]}}
+]},
+{t:"Station 1: train again with the new photos",ph:3,g:"guide Step 20 · train.py",why:"The same train.py runs again, now adding Claude’s 3 photos. The exam is the same 128 photos, so scores are comparable.",subs:[
+ {c:"train.py receives the batch folder",f:"train.py · get_feedback_batch_uri()",code:`low_confidence_s3_uri = get_feedback_batch_uri()
+# "s3://…/batches/ef5102ce…/"  (via hyperparameters.json)`,chip:"batch folder",path:["batch","p1"]},
+ {c:"Add the 3 photos (labels must be one of 11 bins)",f:"train.py · download_extra_examples()",code:`extra_ds = download_extra_examples(low_confidence_s3_uri, ...)   # 3 rows
+train_ds = concatenate_datasets([train_ds, extra_ds])            # 512 + 3 = 515`,chip:"515 photos",path:["p1"]},
+ {c:"Same exam: 64 of 128 right → 0.50, new model.tar.gz",f:"train.py · trainer.evaluate()",code:`eval_accuracy 0.50   (first model: 0.4375)
+# new model.tar.gz saved; the live endpoint is untouched`,chip:"0.50",path:["p1"],set:{run:{at:"station 1 done · 0.50"}}}
+]},
+{t:"Stations 2–3: the referee and the gate",ph:3,g:"guide Step 20 · compare_model_metrics.py",why:"One simple rule decides: the new model goes live only if its exam score beats the live score.",subs:[
+ {c:"Referee reads the new score: 0.50",f:"read_candidate_metrics()",code:`candidate = metric_value(read_candidate_metrics(MODEL_DIR), "accuracy")   # 0.50`,chip:"new 0.50",path:["p1","p2"],set:{run:{at:"station 2 · referee"}}},
+ {c:"…and the live score: 0.4375",f:"load_previous_metrics()",code:`previous = metric_value(load_previous_metrics(CURRENT_METRICS_S3_URI), "accuracy")`,chip:"live 0.4375",path:["score","p2"]},
+ {c:"0.50 > 0.4375 → should_deploy = 1",f:"compare_model_metrics.py · main() → evaluation.json",code:`should_deploy = int(candidate > previous + MIN_DELTA)   # 1`,chip:"should_deploy 1",path:["p2"],extra:"referee"},
+ {c:"Gate: 1 → go to deploy (0 would stop here)",f:"pipeline_definition.py · ConditionStep",code:`ConditionEquals(left=JsonGet(... "deployment.should_deploy"), right=1)
+if_steps=[deploy], else_steps=[]`,chip:"True",path:["p2","p3"],set:{run:{at:"station 3 · gate True"}}}
+]},
+{t:"Station 4: swap in the new model",ph:3,g:"guide Step 20 · lambda_deploy_model.py",why:"The deploy Lambda points the same endpoint name at the new model. Apps keep calling the same name and never notice.",subs:[
+ {c:"Register the new model and an endpoint config",f:"create_model(), create_endpoint_config()",code:`sm.create_model(ModelName=model_name, PrimaryContainer={"ModelDataUrl": model_data, ...})
+sm.create_endpoint_config(..., ProductionVariants=[{"ModelName": model_name, ...}])`,chip:"new model",path:["p3","p4"],set:{run:{at:"station 4 · deploy"}}},
+ {c:"Tell the endpoint to switch to the new config",f:"update_endpoint()",code:`sm.update_endpoint(EndpointName=endpoint_name, EndpointConfigName=config_name)`,chip:"switch",path:["p4","ep"],set:{ep:{st:"upd",m:1}}},
+ {c:"Write the new score to beat: 0.50",f:"_put_current_metrics()",code:`_put_current_metrics(current_metrics_s3_uri, {"accuracy": 0.5, ...})`,chip:"0.50",path:["p4","score"],set:{score:.5,run:{st:"done",at:"4 stations · 17 min"}}},
+ {c:"Old model (blue) keeps answering while green starts",f:"SageMaker blue/green update",code:`# a call during the update was answered in 2.1 s by blue`,chip:"blue answers",path:["app","api","lam","ep"]},
+ {c:"Green is healthy: 100% of traffic, blue removed",f:"describe_endpoint() → InService",code:`Updating → InService   (about 4 minutes)`,chip:"green live",path:["ep"],set:{ep:{st:"in",m:2}}}
+]},
+{t:"Did it get better?",ph:4,g:"guide Step 21",why:"The loop works: a better model went live on its own. A truly good model needs more photos and more training.",subs:[
+ {c:"Same cans photo: now glass, 10.35% (still unsure)",f:"guide Step 21 · re-run the STEP 10 test cell",code:`result = predictor.predict({"image": img_b64})   # glass, 0.1035`,chip:"cans photo",path:["nb","ep","nb"]},
+ {c:"Exam: 56 → 64 of 128 right (0.4375 → 0.50)",f:"current_metrics.json",code:`random guess 0.091 · first model 0.4375 · retrained 0.50`,chip:"0.50",path:["score"]},
+ {c:"To make it good: all photos, 3 epochs, 50 per batch",f:"train.py MAX_TRAIN_SAMPLES=0, EPOCHS=3 · MIN_RETRAIN_ITEMS=50",code:"",lit:["train","p1","lam"]}
+]},
+{t:"Clean up",ph:4,g:"guide Step 22 · cleanup.sh",why:"Delete the endpoint first: it is the only part billing every hour (about $2.76 a day). The whole run cost about $0.30.",subs:[
+ {c:"Delete the endpoint, its configs and models",f:"cloudshell/cleanup.sh",code:`aws sagemaker delete-endpoint --endpoint-name recycling-classifier-course-endpoint`,lit:["ep"],set:{ep:{st:"del"}}},
+ {c:"Delete pipeline, API, both Lambdas, roles, dashboard",f:"cloudshell/cleanup.sh",code:`aws sagemaker delete-pipeline …   aws apigatewayv2 delete-api …
+aws lambda delete-function …     aws cloudwatch delete-dashboards …`,lit:["run","api","lam","p4","cw"],set:{run:{st:"del"},dash:"del"}},
+ {c:"S3 files stay until you delete the bucket yourself",f:"aws s3 ls s3://<bucket>/",code:"",lit:["data","tar","tray","batch","score"]}
+]}
+];
+
+const FILES=[
+["recycling_mlops_course.ipynb","JupyterLab","Gives every order: data, training, deploy, tests","1–4, 12"],
+["scripts/train.py","GPU training job","Trains + exams the model; adds Claude’s photos when given a batch","2, 9"],
+["scripts/inference.py","Endpoint (inside model.tar.gz)","Answers each photo: model_fn, input_fn, predict_fn, output_fn","4, 6, 7"],
+["scripts/lambda_api_handler.py","Lambda recycling-classify-api","Asks the endpoint, keeps unsure photos, asks Claude, starts the pipeline","6–8"],
+["scripts/pipeline_definition.py","Notebook (builds the recipe)","Defines train → referee → gate → deploy","5"],
+["scripts/compare_model_metrics.py","Processing job in the pipeline","The referee: should_deploy = new > live","10"],
+["scripts/lambda_deploy_model.py","Lambda recycling-deploy-model","Swaps the new model in, writes the new score","11"],
+["cloudshell/*.sh","CloudShell (you, as admin)","Permissions, Lambda code and settings, cleanup","5, 13"]
+];
+
+/* example data for every sub-step: [kind, name, where, content, note] */
+const PRED1=`{
+  "predicted_label": "disposable plates",
+  "predicted_label_id": 3,
+  "confidence": 0.10745306313037872,
+  "top_predictions": [
+    {"label": "disposable plates", "label_id": 3,  "probability": 0.1075},
+    {"label": "takeaway cups",     "label_id": 10, "probability": 0.1066},
+    {"label": "hard plastic",      "label_id": 5,  "probability": 0.1035},
+    {"label": "glass",             "label_id": 4,  "probability": 0.0965},
+    {"label": "cardboard",         "label_id": 2,  "probability": 0.0957}
+  ],
+  "height": 720,
+  "width": 960
+}`;
+const PENDING3=`pending/
+├── 83a77cec-…/   image.jpg   prediction.json     crushed cans
+├── <id 2>/       image.jpg   prediction.json     glass bottles
+└── <id 3>/       image.jpg   prediction.json     coffee cup`;
+const D=[
+/* 1 Get the photos into S3 */
+[
+ [["Python","notebook variables","notebook memory · after STEP 4",`REGION        = "us-east-1"
+ROLE          = "arn:aws:iam::<account>:role/service-role/AmazonSageMaker-ExecutionRole-…"
+BUCKET        = "sagemaker-us-east-1-<account>"
+PROJECT       = "recycling-classifier-course"
+ENDPOINT_NAME = "recycling-classifier-course-endpoint"
+PIPELINE_NAME = "recycling-classifier-course-pipeline"`,"Every later name is built from these."]],
+ [["Python","raw","notebook memory · after STEP 5",`DatasetDict({
+    train: Dataset({
+        features: ['image', 'label'],
+        num_rows: 3107
+    })
+})
+
+raw["train"][0]  →  {"image": <PIL.Image RGB>, "label": 4}   # a photo + its bin number`,"Row 0’s label is an example."],
+  ["Python","label_names","the 11 bins in number order",`0  aluminium            6  paper
+1  batteries            7  paper towel
+2  cardboard            8  polystyrene
+3  disposable plates    9  soft plastics
+4  glass               10  takeaway cups
+5  hard plastic`],
+  ["Python","counts","photos per bin",`{'aluminium': 269, 'batteries': 297, 'cardboard': 274,
+ 'disposable plates': 273, 'glass': 294, 'hard plastic': 280,
+ 'paper': 255, 'paper towel': 291, 'polystyrene': 291,
+ 'soft plastics': 283, 'takeaway cups': 300}`,"Balanced: a random guess is right 1 time in 11 (9%)."]],
+ [["Folder","/tmp/recycling-hf-dataset/","notebook disk · after save_to_disk()",`recycling-hf-dataset/
+├── dataset_dict.json            {"splits": ["train"]}
+└── train/
+    ├── data-00000-of-0000N.arrow   # photos + labels
+    ├── dataset_info.json           # column types + the 11 names
+    └── state.json`],
+  ["S3 folder","datasets/recycling-hf-dataset/","s3://sagemaker-us-east-1-<account>/recycling-classifier-course/",`the same files, uploaded as they are
+
+DATASET_S3_URI = "s3://sagemaker-us-east-1-<account>/recycling-classifier-course/datasets/recycling-hf-dataset"`,"The training machine copies this folder in stage 2."]]
+],
+/* 2 Train the first model */
+[
+ [["AWS object","training job","SageMaker → Training → Training jobs",`Name:     huggingface-pytorch-training-2026-12-02-…
+Status:   InProgress · Starting
+Machine:  ml.g4dn.xlarge   (4 vCPU, 16 GB RAM, 1 × NVIDIA T4)
+Image:    Hugging Face training container (PyTorch 2.1, Transformers 4.36, Python 3.10)
+Input:    channel "dataset"  ←  s3://…/datasets/recycling-hf-dataset
+Code:     s3://…/huggingface-pytorch-training-…/source/sourcedir.tar.gz
+Output:   s3://…/huggingface-pytorch-training-…/output/`],
+  ["S3 file","sourcedir.tar.gz","s3://…/huggingface-pytorch-training-…/source/",`your scripts/ folder, zipped by fit():
+train.py                  inference.py           requirements.txt
+compare_model_metrics.py  pipeline_definition.py
+lambda_api_handler.py     lambda_deploy_model.py`]],
+ [["Folder","/opt/ml/","the GPU machine, just before train.py starts",`/opt/ml/
+├── code/                          # your scripts/ folder
+│   └── train.py …
+├── input/
+│   ├── config/hyperparameters.json
+│   └── data/dataset/              # the photos, copied from S3
+│       ├── dataset_dict.json
+│       └── train/ …arrow
+└── model/                         # empty: train.py fills it`],
+  ["File","hyperparameters.json","/opt/ml/input/config/ · simplified",`{
+  "sagemaker_program": "train.py",
+  "sagemaker_submit_directory": "s3://…/source/sourcedir.tar.gz",
+  "sagemaker_region": "us-east-1"
+}
+# no "low_confidence_s3_uri" on the first training`]],
+ [["Python","train.py variables","inside main()",`low_confidence_s3_uri = ""     # nothing in hyperparameters.json
+extra_ds = None                # download_extra_examples("") returned at once`]],
+ [["Python","the split","train.py",`raw["train"]  3,107 photos
+   train_test_split(test_size=0.2, seed=42)
+   ├── split["train"]  2,485  → shuffle(seed=42).select(range(512))  → train_ds
+   └── split["test"]     622  → shuffle(seed=42).select(range(128))  → eval_ds
+
+train_ds = Dataset({features: ['image', 'label'], num_rows: 512})
+eval_ds  = Dataset({features: ['image', 'label'], num_rows: 128})`,"seed=42 means the exam is the same 128 photos in every run."]],
+ [["Python","one training batch","what transform_batch() hands the model",`{
+  "pixel_values": tensor of shape [8, 3, 224, 224],   # 8 photos · RGB · 224×224
+  "labels":       tensor([4, 2, 0, 4, 9, 1, 6, 4])    # their bins (example)
+}`],
+  ["Python","id2label","saved inside the model (config.json)",`{0: "aluminium", 1: "batteries", 2: "cardboard", 3: "disposable plates",
+ 4: "glass", 5: "hard plastic", 6: "paper", 7: "paper towel",
+ 8: "polystyrene", 9: "soft plastics", 10: "takeaway cups"}`],
+  ["Log","training log","notebook output",`{'train_runtime': 15.5401, 'train_samples_per_second': 32.947, 'epoch': 1.0}`,"64 steps of 8 photos in about 15 seconds."]],
+ [["Python","one exam photo","inside compute_metrics() · example",`logits    = [0.21, -0.40, 0.05, 0.18, 0.97, …]   # 11 raw scores
+argmax    = 4  → "glass"
+right bin = 4  → correct`],
+  ["Python","exam result","trainer.evaluate()",`{'eval_loss': 2.24017, 'eval_accuracy': 0.4375, 'eval_macro_f1': 0.37847, 'epoch': 1.0}
+# 0.4375 × 128 = 56 photos right`],
+  ["Log","metric line","printed on purpose",`accuracy=0.4375`,"metric_definitions reads this line; the console shows validation:accuracy = 0.4375."]],
+ [["Folder","/opt/ml/model/","what train.py leaves behind",`/opt/ml/model/
+├── model.safetensors          ≈ 340 MB · the weights
+├── config.json                model shape + id2label
+├── preprocessor_config.json   resize to 224×224, colour scaling
+├── training_args.bin
+├── eval_metrics.json          the exam score
+├── labels.json                the 11 names
+└── code/
+    ├── inference.py           the endpoint’s 4 functions
+    └── requirements.txt       pins huggingface_hub below 0.26`],
+  ["File","eval_metrics.json","inside model.tar.gz",`{
+  "loss": 2.24017,
+  "accuracy": 0.4375,
+  "macro_f1": 0.37847
+}`],
+  ["S3 file","model.tar.gz","s3://…/huggingface-pytorch-training-2026-12-02-…/output/",`the folder above, packed into one file
+
+Training seconds: 285
+Billable seconds: 285`]]
+],
+/* 3 Save the score to beat */
+[
+ [["Folder","inside model.tar.gz","tar.getmembers()",`code/inference.py
+code/requirements.txt
+config.json
+eval_metrics.json        ← the only file read here
+labels.json
+model.safetensors
+preprocessor_config.json
+training_args.bin`],
+  ["Python","metrics","after json.loads()",`metrics = {"loss": 2.24017, "accuracy": 0.4375, "macro_f1": 0.37847}`]],
+ [["S3 file","current_metrics.json","s3://…/recycling-classifier-course/model-registry/",`{
+  "loss": 2.24017,
+  "accuracy": 0.4375,
+  "macro_f1": 0.37847,
+  "model_data": "s3://sagemaker-us-east-1-<account>/huggingface-pytorch-training-…/output/model.tar.gz",
+  "endpoint_name": "recycling-classifier-course-endpoint",
+  "seeded_at_epoch": …
+}`,"The referee reads this file in stage 10."]]
+],
+/* 4 Put the model online */
+[
+ [["AWS object","what deploy() creates","SageMaker → Inference",`Model            huggingface-pytorch-inference-…
+                 container: Hugging Face inference (Transformers 4.37, PyTorch 2.1, CPU)
+                 data: model.tar.gz, repacked with code/inference.py
+Endpoint config  recycling-classifier-course-endpoint
+                 AllTraffic · 1 × ml.m5.large · data capture 100%
+Endpoint         recycling-classifier-course-endpoint      Status: Creating`]],
+ [["Python","model_fn() returns","kept in memory on the endpoint",`{
+  "model": ViTForImageClassification   # 11 outputs, eval() mode
+  "processor": ViTImageProcessor       # 224×224
+  "device": cpu                        # ml.m5.large has no GPU
+}`],
+  ["AWS object","endpoint","SageMaker → Endpoints",`recycling-classifier-course-endpoint    InService    ≈ $0.115 per hour`]],
+ [["HTTP request","request body","notebook → endpoint",`{"image": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJ…"}
+           # the whole 960×720 JPEG as base64 text`],
+  ["HTTP response","prediction","endpoint → notebook (predict_fn + output_fn)",PRED1],
+  ["S3 file","capture file (.jsonl)","s3://…/monitoring/data-capture/…/AllTraffic/2026/12/02/08/",`{"captureData": {
+   "endpointInput":  {"observedContentType": "application/json", "mode": "INPUT",
+                      "data": "eyJpbWFnZSI6ICIvOWovNEFBUVNrWkpSZ0FCQVFBQUFR…", "encoding": "BASE64"},
+   "endpointOutput": {"observedContentType": "application/json", "mode": "OUTPUT",
+                      "data": "{\\"predicted_label\\": \\"disposable plates\\", …}", "encoding": "JSON"}},
+ "eventMetadata": {"eventId": "…", "inferenceTime": "2026-12-02T08:…Z"},
+ "eventVersion": "0"}`,"One line per request; about 540 KB because the photo is inside."]],
+ [["S3 folder","low-confidence/pending/","s3://…/recycling-classifier-course/",`(does not exist yet)
+
+The API Lambda creates it in stage 6, for photos sent through the public URL.`]]
+],
+/* 5 Build the loop */
+[
+ [["Settings","dashboard body","cloudwatch.put_dashboard()",`{"widgets": [{"type": "metric", "properties": {
+  "title": "API confidence and retraining metrics", "period": 60,
+  "metrics": [
+    ["RecyclingClassifierCourse", "Confidence", "EndpointName",
+     "recycling-classifier-course-endpoint", {"stat": "Average"}],
+    [".", "LowConfidenceCount", ".", ".", {"stat": "Sum"}],
+    [".", "RetrainingStarted", ".", ".", {"stat": "Sum"}]]}}]}`]],
+ [["AWS object","2 Lambda functions","Lambda → Functions",`recycling-classify-api   Python 3.15 · lambda_function.lambda_handler · 60 s · 256 MB
+                         code: lambda_api_handler.py, saved as lambda_function.py
+recycling-deploy-model   Python 3.15 · lambda_function.lambda_handler · 60 s
+                         code: lambda_deploy_model.py, saved as lambda_function.py`]],
+ [["Settings","API Lambda doors","iam.sh · RecyclingClassifierApiPermissions · simplified",`{"Statement": [
+  {"Effect": "Allow", "Action": "sagemaker:InvokeEndpoint",
+   "Resource": "…:endpoint/recycling-classifier-course-endpoint"},
+  {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"],
+   "Resource": "…recycling-classifier-course/low-confidence/*"},
+  {"Effect": "Allow", "Action": "bedrock:InvokeModel", "Resource": "…claude-sonnet-4-6…"},
+  {"Effect": "Allow", "Action": "sagemaker:StartPipelineExecution",
+   "Resource": "…:pipeline/recycling-classifier-course-pipeline"}]}`,"Simplified to the four doors; iam.sh has the exact resources."],
+  ["Settings","deploy Lambda doors","iam.sh · RecyclingDeployModelPermissions · simplified",`sagemaker:CreateModel, CreateEndpointConfig   on recycling-classifier-course-…
+sagemaker:UpdateEndpoint, DescribeEndpoint    on our endpoint only
+iam:PassRole                                  the SageMaker role, to SageMaker only
+s3:PutObject                                  …/model-registry/*`]],
+ [["AWS object","pipeline definition","stored by pipeline.upsert() · shortened",`{"Parameters": [{"Name": "LowConfidenceS3Uri", "Type": "String", "DefaultValue": ""}],
+ "Steps": [
+   {"Name": "TrainRecyclingClassifier",     "Type": "Training"},
+   {"Name": "CompareCandidateToCurrent",    "Type": "Processing"},
+   {"Name": "DeployOnlyIfAccuracyImproves", "Type": "Condition",
+    "Arguments": {"Conditions": [{"Type": "Equals",
+                   "LeftValue": "deployment.should_deploy", "RightValue": 1}],
+                  "IfSteps": ["DeployBetterCandidate"], "ElseSteps": []}},
+   {"Name": "DeployBetterCandidate",        "Type": "Lambda"}]}`,"The real definition is much longer; these are its bones."]],
+ [["Settings","env.json","cloudshell/lambda_env.sh → recycling-classify-api",`{"Variables": {
+  "SAGEMAKER_ENDPOINT_NAME": "recycling-classifier-course-endpoint",
+  "LOW_CONFIDENCE_BUCKET": "sagemaker-us-east-1-<account>",
+  "LOW_CONFIDENCE_PREFIX": "recycling-classifier-course/low-confidence",
+  "PIPELINE_NAME": "recycling-classifier-course-pipeline",
+  "CONFIDENCE_THRESHOLD": "0.65",
+  "MIN_RETRAIN_ITEMS": "3",
+  "BEDROCK_MODEL_ID": "global.anthropic.claude-sonnet-4-6",
+  "ALLOWED_LABELS_JSON": "[\\"aluminium\\", \\"batteries\\", …, \\"takeaway cups\\"]",
+  "METRIC_NAMESPACE": "RecyclingClassifierCourse"}}`]],
+ [["AWS object","HTTP API","API Gateway → APIs → recycling-classifier-api",`Route:        POST /classify
+Integration:  Lambda recycling-classify-api
+Invoke URL:   https://abc123.execute-api.us-east-1.amazonaws.com
+
+API_URL = "https://abc123.execute-api.us-east-1.amazonaws.com/classify"`]]
+],
+/* 6 Photo 1 */
+[
+ [["HTTP request","POST /classify","notebook → API Gateway",`POST https://abc123.execute-api.us-east-1.amazonaws.com/classify
+content-type: application/json
+
+{"image": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJ…",
+ "content_type": "image/jpeg"}`]],
+ [["Lambda event","event","what API Gateway hands lambda_handler · shortened",`{
+  "routeKey": "POST /classify",
+  "headers": {"content-type": "application/json", "host": "abc123.execute-api…", …},
+  "body": "{\\"image\\": \\"/9j/4AAQ…\\", \\"content_type\\": \\"image/jpeg\\"}",
+  "isBase64Encoded": false
+}`],
+  ["Python","_parse_request() returns","inside the Lambda",`image_bytes  = b'\\xff\\xd8\\xff\\xe0\\x00\\x10JFIF…'   # the JPEG again
+content_type = "image/jpeg"
+threshold    = 0.65                              # from CONFIDENCE_THRESHOLD`]],
+ [["HTTP request","invoke_endpoint body","Lambda → endpoint",`{"image": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD…", "top_k": 5}`],
+  ["HTTP response","prediction","endpoint → Lambda",PRED1]],
+ [["S3 folder","pending/83a77cec-9750-4075-989d-cb34fe124225/","s3://…/recycling-classifier-course/low-confidence/",`image.jpg          the photo, exactly as received
+prediction.json    the endpoint’s answer + settings`],
+  ["S3 file","prediction.json","…/pending/83a77cec-…/prediction.json",`{
+  "example_id": "83a77cec-9750-4075-989d-cb34fe124225",
+  "confidence": 0.10745306313037872,
+  "threshold": 0.65,
+  "saved_at_epoch": …,
+  "endpoint_name": "recycling-classifier-course-endpoint",
+  "prediction": {"predicted_label": "disposable plates", "confidence": 0.1075,
+                 "top_predictions": [ … 5 guesses … ], "height": 720, "width": 960},
+  "label_status": "pending_bedrock_label",
+  "allowed_labels": ["aluminium", "batteries", …, "takeaway cups"]
+}`,"In stage 8 Claude’s answer is saved next to it as label.json."]],
+ [["Python","examples","_list_pending_examples()",`pending/
+└── 83a77cec-…/   image.jpg ✓   prediction.json ✓   no label_error.json ✓   → complete
+
+len(examples) = 1      min_items = 3      1 < 3`],
+  ["Python","retraining","returned to lambda_handler",`{"started": False, "pending_examples": 1, "required_examples": 3}`]],
+ [["Log","EMF line","printed by _emit_metric() · CloudWatch turns it into metrics",`{"_aws": {"Timestamp": 1796…, "CloudWatchMetrics": [{
+   "Namespace": "RecyclingClassifierCourse", "Dimensions": [["EndpointName"]],
+   "Metrics": [{"Name": "Confidence", "Unit": "None"},
+               {"Name": "LowConfidenceCount", "Unit": "Count"},
+               {"Name": "RetrainingStarted", "Unit": "Count"}]}]},
+ "EndpointName": "recycling-classifier-course-endpoint",
+ "Confidence": 0.10745306313037872, "LowConfidenceCount": 1, "RetrainingStarted": 0}`],
+  ["HTTP response","200 body","Lambda → API Gateway → notebook",`{
+  "predicted_label": "disposable plates",
+  "confidence": 0.10745306313037872,
+  "top_predictions": [ … 5 guesses … ],
+  "low_confidence": true,
+  "threshold": 0.65,
+  "saved_s3_uri": "s3://…/low-confidence/pending/83a77cec-9750-4075-989d-cb34fe124225/",
+  "retraining": {"started": false, "pending_examples": 1, "required_examples": 3},
+  "height": 720,
+  "width": 960
+}`]]
+],
+/* 7 Photos 2 and 3 */
+[
+ [["Log","printed line","notebook · STEP 19",`200 hard plastic 11% unsure -> {'started': False, 'pending_examples': 2, 'required_examples': 3}`],
+  ["S3 folder","pending/","…/low-confidence/",`pending/
+├── 83a77cec-…/   image.jpg   prediction.json     crushed cans
+└── <id 2>/       image.jpg   prediction.json     glass bottles   ← new`]],
+ [["S3 folder","pending/","…/low-confidence/",PENDING3+"   ← new"]],
+ [["Python","the check","_maybe_label_and_start_retraining()",`examples  = [83a77cec-…, <id 2>, <id 3>]
+min_items = 3
+len(examples) < min_items   →   3 < 3   →   False   →   carry on`]]
+],
+/* 8 Claude labels, pipeline starts */
+[
+ [["S3 file","retrain.lock","…/low-confidence/locks/retrain.lock",`locked`,"Exists only while this Lambda call works on the batch."],
+  ["Python","if a second Lambda tried now","_try_create_lock()",`ClientError: PreconditionFailed   → returns False → that Lambda stops`]],
+ [["Bedrock request","bedrock.converse()","Lambda → Claude Sonnet 4.6 · one call per photo",`modelId: "global.anthropic.claude-sonnet-4-6"
+messages: [{"role": "user", "content": [
+  {"image": {"format": "jpeg", "source": {"bytes": <the cans JPEG>}}},
+  {"text": "You are labeling a recycling image for supervised image classification.
+            Choose exactly one label from this allowed list and do not invent labels:
+            ['aluminium', 'batteries', …, 'takeaway cups']. … The current model
+            prediction is provided only as a hint: [{\\"label\\": \\"disposable plates\\", …}].
+            Return only JSON with keys label, confidence, and rationale. …"}]}]
+inferenceConfig: {"maxTokens": 256, "temperature": 0}`],
+  ["Bedrock reply","Claude’s answer","for the cans photo",`{"label": "aluminium", "confidence": 0.97,
+ "rationale": "The image clearly shows crushed and compacted aluminium cans …"}`],
+  ["Python","all three labels","model’s guess vs Claude",`crushed cans    model: disposable plates 11%   →   Claude: aluminium       0.97
+glass bottles   model: hard plastic 11%        →   Claude: glass           0.99
+coffee cup      model: takeaway cups 12%       →   Claude: takeaway cups   0.97`]],
+ [["S3 folder","batches/ef5102ce-b470-4fb6-84df-5b8ecfb95b1e/","…/low-confidence/batches/",`ef5102ce-…/
+├── 83a77cec-…/   image.jpg   prediction.json   label.json   (aluminium)
+├── <id 2>/       image.jpg   prediction.json   label.json   (glass)
+└── <id 3>/       image.jpg   prediction.json   label.json   (takeaway cups)
+
+pending/   → empty (originals deleted)`],
+  ["S3 file","label.json","…/batches/ef5102ce-…/83a77cec-…/label.json · 482 bytes",`{
+  "label": "aluminium",
+  "confidence": 0.97,
+  "rationale": "The image clearly shows crushed and compacted aluminium cans (Pepsi, Coca-Cola, Canada Dry, Monster, etc.) along with some plastic bottles, all baled together in recycling blocks. …",
+  "source": "bedrock",
+  "bedrock_model_id": "global.anthropic.claude-sonnet-4-6",
+  "labeled_at_epoch": 1796200694
+}`,"train.py reads only the label field (stage 9)."]],
+ [["AWS call","start_pipeline_execution()","Lambda → SageMaker Pipelines",`PipelineName: "recycling-classifier-course-pipeline"
+PipelineParameters: [{"Name": "LowConfidenceS3Uri",
+   "Value": "s3://sagemaker-us-east-1-<account>/recycling-classifier-course/low-confidence/batches/ef5102ce-b470-4fb6-84df-5b8ecfb95b1e/"}]
+PipelineExecutionDisplayName: "bedrock-feedback-ef5102ce"`],
+  ["AWS object","SageMaker answers","",`{"PipelineExecutionArn": "arn:aws:sagemaker:us-east-1:<account>:pipeline/recycling-classifier-course-pipeline/execution/sozydb7ctzbc"}`]],
+ [["HTTP response","200 body (coffee cup)","Lambda → notebook · shortened",`{
+  "predicted_label": "takeaway cups",
+  "low_confidence": true,
+  "threshold": 0.65,
+  "saved_s3_uri": "s3://…/low-confidence/pending/<id 3>/",
+  "retraining": {
+    "started": true,
+    "pipeline_execution_arn": "arn:aws:sagemaker:us-east-1:<account>:pipeline/recycling-classifier-course-pipeline/execution/sozydb7ctzbc",
+    "batch_s3_uri": "s3://…/low-confidence/batches/ef5102ce-b470-4fb6-84df-5b8ecfb95b1e/",
+    "examples": 3
+  },
+  …
+}`],
+  ["Log","EMF values","→ dashboard",`"LowConfidenceCount": 1, "RetrainingStarted": 1`],
+  ["S3 file","retrain.lock","…/low-confidence/locks/",`(deleted in the finally block)`]],
+ [["Log","printed line","notebook · STEP 19 · the last photo in the cell",`200 batteries 10% unsure -> {'started': False, 'pending_examples': 1, 'required_examples': 3}`],
+  ["S3 folder","pending/","…/low-confidence/",`pending/
+└── <id 4>/   image.jpg   prediction.json     AA batteries   ← first photo of the next batch`,"It waits there until two more unsure photos arrive. The pipeline from step 4 is already running."]]
+],
+/* 9 Station 1 */
+[
+ [["File","hyperparameters.json","/opt/ml/input/config/ on the pipeline’s GPU machine · simplified",`{
+  "low_confidence_s3_uri": "s3://sagemaker-us-east-1-<account>/recycling-classifier-course/low-confidence/batches/ef5102ce-b470-4fb6-84df-5b8ecfb95b1e/",
+  "sagemaker_program": "train.py",
+  …
+}`],
+  ["Python","low_confidence_s3_uri","get_feedback_batch_uri() returns",`"s3://…/low-confidence/batches/ef5102ce-b470-4fb6-84df-5b8ecfb95b1e/"   # not empty now`]],
+ [["Python","groups","download_extra_examples(): files grouped by photo",`{
+  "83a77cec-…": [".../image.jpg", ".../label.json", ".../prediction.json"],
+  "<id 2>":     [".../image.jpg", ".../label.json", ".../prediction.json"],
+  "<id 3>":     [".../image.jpg", ".../label.json", ".../prediction.json"]
+}`],
+  ["Python","checks per photo","image? label.json? one of the 11?",`83a77cec-…   image ✓   label.json ✓   "aluminium"      ✓   → keep, label 0
+<id 2>       image ✓   label.json ✓   "glass"          ✓   → keep, label 4
+<id 3>       image ✓   label.json ✓   "takeaway cups"  ✓   → keep, label 10`],
+  ["Python","extra_ds → train_ds","the mini dataset, then glued on",`extra_ds = Dataset({features: ['image', 'label'], num_rows: 3})
+  {"image": "/tmp/bedrock-feedback-examples/83a77cec-…/image.jpg", "label": 0}
+  {"image": "/tmp/bedrock-feedback-examples/<id 2>/image.jpg",     "label": 4}
+  {"image": "/tmp/bedrock-feedback-examples/<id 3>/image.jpg",     "label": 10}
+
+train_ds = concatenate_datasets([train_ds, extra_ds])    # num_rows: 515`],
+  ["Log","training log","",`Loaded 3 Bedrock-labeled feedback examples from s3://…/batches/ef5102ce-…/`]],
+ [["File","eval_metrics.json","inside the NEW model.tar.gz",`{
+  "loss": 2.2073,
+  "accuracy": 0.5,
+  "macro_f1": 0.4499
+}`],
+  ["S3 file","model.tar.gz (candidate)","s3://…/pipelines-…-TrainRecyclingClassi-…/output/",`same 8 files as the first model, new weights
+
+TrainRecyclingClassifier   08:38:18 → 08:46:15   billable 270 s`,"Nothing live has changed yet."]]
+],
+/* 10 Referee and gate */
+[
+ [["Folder","/opt/ml/processing/","the referee’s CPU machine (ml.m5.large)",`/opt/ml/processing/
+├── model/model.tar.gz                  # the candidate, copied from station 1
+├── input/code/compare_model_metrics.py
+└── evaluation/                         # empty; uploaded to S3 when the script ends`],
+  ["Python","candidate","read_candidate_metrics() → metric_value()",`{"loss": 2.2073, "accuracy": 0.5, "macro_f1": 0.4499}   →   candidate = 0.5`]],
+ [["S3 file","current_metrics.json","read by load_previous_metrics()",`{"loss": 2.24017, "accuracy": 0.4375, "macro_f1": 0.37847,
+ "model_data": "s3://…/huggingface-pytorch-training-…/output/model.tar.gz",
+ "endpoint_name": "recycling-classifier-course-endpoint", …}`],
+  ["Python","previous","metric_value(…, \"accuracy\")",`previous = 0.4375
+# if the file were missing: {} → previous = None → compared as -1.0`]],
+ [["S3 file","evaluation.json","s3://…/recycling-classifier-course-pipeline/<run id>/CompareCandidateToCurrent/output/evaluation/",`{
+  "metrics": {"accuracy": {"value": 0.5},
+              "candidate": {"loss": 2.2073, "accuracy": 0.5, "macro_f1": 0.4499}},
+  "previous": {"accuracy": 0.4375},
+  "deployment": {"should_deploy": 1, "reason": "candidate improved", "min_delta": 0.0}
+}`,"The gate reads deployment.should_deploy from this file."]],
+ [["Python","the gate’s check","JsonGet → ConditionEquals",`JsonGet(evaluation.json, "deployment.should_deploy")   →   1
+1 == 1   →   True   →   run if_steps: [DeployBetterCandidate]`],
+  ["AWS object","pipeline run","Studio → Pipelines → bedrock-feedback-ef5102ce",`TrainRecyclingClassifier       Succeeded   8 min
+CompareCandidateToCurrent      Succeeded   5 min
+DeployOnlyIfAccuracyImproves   Succeeded   0.3 s    Outcome: True
+DeployBetterCandidate          Executing`]]
+],
+/* 11 Swap */
+[
+ [["Lambda event","event","pipeline’s LambdaStep → deploy Lambda",`{
+  "endpoint_name": "recycling-classifier-course-endpoint",
+  "model_data": "s3://…/pipelines-…-TrainRecyclingClassi-…/output/model.tar.gz",
+  "role_arn": "arn:aws:iam::<account>:role/service-role/AmazonSageMaker-ExecutionRole-…",
+  "inference_image_uri": "…dkr.ecr.us-east-1.amazonaws.com/huggingface-pytorch-inference:2.1.0-transformers4.37.0-cpu-…",
+  "instance_type": "ml.m5.large",
+  "data_capture_s3_uri": "s3://…/recycling-classifier-course/monitoring/data-capture",
+  "current_metrics_s3_uri": "s3://…/recycling-classifier-course/model-registry/current_metrics.json",
+  "candidate_accuracy": 0.5
+}`],
+  ["AWS object","created","SageMaker → Inference",`Model            recycling-classifier-course-endpoint-model-1796201482
+                 Image + ModelDataUrl (new model.tar.gz) + SAGEMAKER_PROGRAM=inference.py
+Endpoint config  recycling-classifier-course-endpoint-config-…
+                 AllTraffic · 1 × ml.m5.large · weight 1.0 · capture on`]],
+ [["AWS object","describe_endpoint()","right after update_endpoint()",`{"EndpointName": "recycling-classifier-course-endpoint",
+ "EndpointConfigName": "recycling-classifier-course-endpoint-config-…",
+ "EndpointStatus": "Updating"}`]],
+ [["S3 file","current_metrics.json (overwritten)","s3://…/recycling-classifier-course/model-registry/",`{
+  "accuracy": 0.5,
+  "model_data": "s3://…/pipelines-…-TrainRecyclingClassi-…/output/model.tar.gz",
+  "model_name": "recycling-classifier-course-endpoint-model-1796201482",
+  "endpoint_name": "recycling-classifier-course-endpoint",
+  "endpoint_config_name": "recycling-classifier-course-endpoint-config-…",
+  "status": "update-started",
+  "updated_at_epoch": …
+}`,"The next retraining must beat 0.50."],
+  ["Python","Lambda returns","becomes the pipeline step’s outputs",`{"status": "update-started",
+ "endpoint_name": "recycling-classifier-course-endpoint",
+ "model_name": "recycling-classifier-course-endpoint-model-1796201482"}`]],
+ [["AWS object","endpoint during the swap","about 4 minutes",`recycling-classifier-course-endpoint      Updating
+├── blue    old config · first model        answers 100%
+└── green   new config · retrained model    starting, health check pending`],
+  ["HTTP response","a call during the update","notebook → API → endpoint",`200 in 2.1 s · answered by blue (the first model)`]],
+ [["AWS object","describe_endpoint()","about 4 minutes later",`{"EndpointStatus": "InService",
+ "EndpointConfigName": "recycling-classifier-course-endpoint-config-…",
+ "ProductionVariants": [{"VariantName": "AllTraffic", "CurrentInstanceCount": 1}]}
+# blue removed · same endpoint name · new model behind it`]]
+],
+/* 12 Results */
+[
+ [["HTTP response","prediction (retrained model)","endpoint → notebook",`{
+  "predicted_label": "glass",
+  "predicted_label_id": 4,
+  "confidence": 0.1035,
+  "top_predictions": [
+    {"label": "glass",             "label_id": 4, "probability": 0.1035},
+    {"label": "paper towel",       "label_id": 7, "probability": 0.1017},
+    {"label": "disposable plates", "label_id": 3, "probability": 0.0988},
+    {"label": "paper",             "label_id": 6, "probability": 0.0962},
+    {"label": "soft plastics",     "label_id": 9, "probability": 0.0954}
+  ],
+  "height": 720,
+  "width": 960
+}`]],
+ [["S3 file","score cards, before and after","eval_metrics.json of each model",`                first model    retrained
+accuracy        0.4375         0.50        (56 → 64 of 128)
+macro_f1        0.37847        0.4499
+loss            2.24017        2.2073
+random guess    0.091`]],
+ [["Settings","what to change","for a genuinely good model",`# scripts/train.py
+MAX_TRAIN_SAMPLES = 0      # 0 = all 2,485 study photos (was 512)
+MAX_EVAL_SAMPLES = 0       # all 622 exam photos (was 128)
+EPOCHS = 3.0               # 3 passes (was 1)
+
+# scripts/compare_model_metrics.py
+MIN_DELTA = 0.01           # at least 1 point better
+
+# cloudshell/lambda_env.sh
+"MIN_RETRAIN_ITEMS": "50"  # 50 photos per batch, not 3`]]
+],
+/* 13 Clean up */
+[
+ [["Log","cleanup.sh output","CloudShell",`deleted endpoint
+deleted model huggingface-pytorch-inference-…
+deleted config recycling-classifier-course-endpoint
+deleted model recycling-classifier-course-endpoint-model-1796201482
+deleted config recycling-classifier-course-endpoint-config-…`]],
+ [["Log","cleanup.sh output","CloudShell",`arn:aws:sagemaker:us-east-1:<account>:pipeline/recycling-classifier-course-pipeline
+deleted API …
+deleted Lambda recycling-deploy-model · deleted role … · deleted logs of recycling-deploy-model
+deleted Lambda recycling-classify-api · deleted role … · deleted logs of recycling-classify-api
+deleted dashboard
+deleted endpoint logs`]],
+ [["S3 folder","aws s3 ls s3://sagemaker-us-east-1-<account>/","what is left",`PRE huggingface-pytorch-training-…/
+PRE pipelines-…/
+PRE recycling-classifier-course/              datasets · model-registry · monitoring · low-confidence
+PRE recycling-classifier-course-pipeline/`,"Look first, then delete the bucket yourself."]]
+]
+];
+
+/* flatten + state */
+const FLAT=[];ST.forEach((s,i)=>s.subs.forEach((u,j)=>FLAT.push({i,j,u})));
+const INIT={ep:{st:"none"},score:null,run:{st:"none",at:""},dash:null,tray:0,rules:0,built:[]};
+const apply=(o,set)=>{const n=JSON.parse(JSON.stringify(o));if(!set)return n;
+  if(set.ep)n.ep=set.ep;if("score" in set)n.score=set.score;if(set.run)n.run=Object.assign({},n.run,set.run);
+  if("dash" in set)n.dash=set.dash;if("tray" in set)n.tray=set.tray;if(set.rules)n.rules=1;
+  if(set.build)n.built=[...new Set([...n.built,...set.build])];return n};
+const S=[];FLAT.forEach((x,k)=>S.push(apply(k?S[k-1]:INIT,x.u.set)));
+const firstOf=i=>FLAT.findIndex(x=>x.i===i);
+ST.forEach((s,i)=>{if(!D[i]||D[i].length!==s.subs.length)console.error('data mismatch at stage',i+1)});
+
+/* board painting */
+const board=$('board'),tok=$('tok'),wg=$('wg');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let K=0,timers=[],playT=null;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function paint(){
+  const x=FLAT[K],u=x.u,b=S[K],a=K?S[K-1]:INIT,stage=ST[x.i];
+  const stageIds=new Set();stage.subs.forEach(s=>[...(s.path||[]),...(s.lit||[])].forEach(id=>stageIds.add(id)));
+  const now=new Set([...(u.path||[]),...(u.lit||[])]);
+  const newB=new Set((u.set&&u.set.build)||[]);
+  const chg=new Set();
+  if(!same(a.ep,b.ep))chg.add('ep');if(a.score!==b.score)chg.add('score');if(!same(a.run,b.run))chg.add('run');
+  if(!same(a.dash,b.dash))chg.add('cw');if(a.tray!==b.tray)chg.add('tray');if(a.rules!==b.rules)chg.add('lam');
+  document.querySelectorAll('.st').forEach(el=>{const id=el.id.slice(3);
+    el.classList.toggle('ghost',!b.built.includes(id));
+    el.classList.toggle('dim',b.built.includes(id)&&!stageIds.has(id));
+    el.classList.toggle('on',now.has(id));
+    el.classList.remove('here');
+    el.classList.toggle('tag',newB.has(id)||chg.has(id));
+    el.classList.toggle('new',newB.has(id));
+    el.classList.toggle('chg',chg.has(id)&&!newB.has(id));});
+  const g={ep:b.ep.st==='none',score:b.score==null,run:b.run.st==='none',cw:b.dash==null};
+  ['ep','score','run','cw'].forEach(id=>{const el=$('st-'+id);el.classList.toggle('ghost',g[id]);el.classList.remove('here');el.classList.toggle('on',now.has(id));
+    el.classList.toggle('tag',chg.has(id));el.classList.toggle('chg',chg.has(id));el.classList.remove('new')});
+  const E={none:['Not created','','',''],start:['Starting','wait','loading model.tar.gz','<span class="bl">Blue · starting</span>'],in:['InService','ok',b.ep.m===2?'retrained model':'first model',b.ep.m===2?'<span class="gr">Green · retrained · 100%</span>':'<span class="bl">Blue · first model · 100%</span>'],upd:['Updating','wait','swap in progress','<span class="bl">Blue · 100%</span><span class="dim">Green · starting</span>'],del:['Deleted','del','','']}[b.ep.st];
+  $('epPill').textContent=E[0];$('epPill').className='pill '+E[1];$('epLine').textContent=E[2];$('epMach').innerHTML=E[3];
+  $('scVal').textContent=b.score==null?'—':(b.score===.5?'0.50':'0.4375');
+  $('scLine').textContent=b.score==null?'':(b.score===.5?'64 of 128 · retrained':'56 of 128 · first model');
+  const R={none:['Not created',''],saved:['Recipe saved','ok'],run:['Running','wait'],done:['Succeeded','ok'],del:['Deleted','del']}[b.run.st];
+  $('runPill').textContent=R[0];$('runPill').className='pill '+R[1];$('runLine').textContent=b.run.st==='saved'?'0 runs, waiting':b.run.at||'';
+  const d=b.dash;
+  $('dash').innerHTML=d==null||d==='del'?`<div class="drow"><span>${d==='del'?'deleted':'not created'}</span></div>`:['Confidence','Unsure','Retrains'].map((l,k)=>`<div class="drow"><span>${l}</span><em>${d==='empty'?'—':d[k]}</em></div>`).join('');
+  [...$('slots').children].forEach((s,k)=>s.classList.toggle('f',k<b.tray));
+  $('trayLine').textContent=b.built.includes('tray')?`S3 · pending/ · ${b.tray} of 3`:'S3 · pending/';
+  $('lamRule').textContent=b.rules?'< 0.65 = unsure · 3 = retrain':'';
+  route();
+}
+function box(id){const a=board.getBoundingClientRect(),r=$('st-'+id).getBoundingClientRect();return{x:r.left-a.left,y:r.top-a.top,w:r.width,h:r.height}}
+function edge(r,tx,ty){const cx=r.x+r.w/2,cy=r.y+r.h/2,dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,cy];const s=Math.min(dx?(r.w/2+3)/Math.abs(dx):1e9,dy?(r.h/2+3)/Math.abs(dy):1e9);return[cx+dx*s,cy+dy*s]}
+function drawWires(path){
+  let h='';const seen=new Set();
+  for(let k=1;k<path.length;k++){
+    const A=path[k-1],B=path[k];if(A===B)continue;
+    const ra=box(A),rb=box(B);const ca=[ra.x+ra.w/2,ra.y+ra.h/2],cb=[rb.x+rb.w/2,rb.y+rb.h/2];
+    let off=0;if(seen.has(B+'>'+A))off=7;seen.add(A+'>'+B);
+    const L=Math.hypot(cb[0]-ca[0],cb[1]-ca[1])||1,nx=-(cb[1]-ca[1])/L*off,ny=(cb[0]-ca[0])/L*off;
+    const p=edge(ra,cb[0],cb[1]),q=edge(rb,ca[0],ca[1]);
+    h+=`<line x1="${p[0]+nx}" y1="${p[1]+ny}" x2="${q[0]+nx}" y2="${q[1]+ny}" marker-end="url(#ah)"/>`;
+  }
+  wg.innerHTML=h;
+}
+function placeTok(id,label){
+  $('tokT').textContent=label;
+  const r=box(id),w=tok.offsetWidth,W=board.clientWidth;
+  let x=r.x+r.w-w+8;x=Math.max(4,Math.min(x,W-w-4));
+  tok.style.transform=`translate(${Math.round(x)}px,${Math.round(r.y-14)}px)`;
+  document.querySelectorAll('.here').forEach(e=>e.classList.remove('here'));$('st-'+id).classList.add('here');
+}
+function route(anim=true){
+  timers.forEach(clearTimeout);timers=[];
+  const u=FLAT[K].u,path=u.path||[];
+  if(!path.length){tok.classList.add('off');wg.innerHTML='';document.querySelectorAll('.here').forEach(e=>e.classList.remove('here'));return}
+  drawWires(path);tok.classList.remove('off');
+  if(reduce||!anim||path.length===1){placeTok(path[path.length-1],u.chip||'');return}
+  placeTok(path[0],u.chip||'');
+  for(let k=1;k<path.length;k++)timers.push(setTimeout(()=>placeTok(path[k],u.chip||''),k*520));
+}
+
+/* run sheet */
+const hl=c=>esc(c).split('\n').map(l=>l.replace(/(^|\s)(#.*)$/,'$1<span class="c2">$2</span>')).join('\n');
+function sheet(){
+  const x=FLAT[K],s=ST[x.i];
+  $('meta').textContent=`Stage ${x.i+1} of ${ST.length} · ${PH[s.ph]} · ${s.g}`;
+  $('stTitle').textContent=s.t;$('why').textContent=s.why;
+  $('subs').innerHTML=s.subs.map((u,j)=>{const st=j<x.j?'done':j===x.j?'cur':'todo';
+    return `<li class="${st}${u.warn?' warn':''}" data-j="${j}"><span class="n">${j+1}</span><div><span class="c">${esc(u.c)}</span><span class="f mono">${esc(u.f)}</span>${st==='cur'&&u.code?`<pre>${hl(u.code)}</pre>`:''}${st==='cur'&&cardsOf(x.i,j).length?`<button type="button" class="seed" id="seed">See the data ↓ ${esc(cardsOf(x.i,j).map(c=>c[1]).slice(0,3).join(', '))}</button>`:''}</div></li>`}).join('');
+  dataPanel();
+  $('extra').innerHTML=x.u.extra==='referee'?`<div class="ref"><label for="cand"><span>Try it: new model’s score</span><span id="cv"></span></label><input type="range" id="cand" min="0.296875" max="0.703125" step="0.0078125" value="0.5"><div class="verdict" id="vd"></div></div>`:'';
+  if(x.u.extra==='referee'){const c=$('cand'),up=()=>{const v=+c.value,ok=v>.4375;$('cv').textContent=`${v.toFixed(4)} · ${Math.round(v*128)}/128`;$('vd').className='verdict '+(ok?'y':'n');$('vd').textContent=`${v.toFixed(4)} > 0.4375 → should_deploy = ${ok?1:0}: ${ok?'swap it in':'keep the live model'}`};c.addEventListener('input',up);up()}
+  const last=x.j===s.subs.length-1;
+  $('cnt').textContent=`${x.j+1} / ${s.subs.length}`;$('mcnt').textContent=`Stage ${x.i+1} · ${x.j+1}/${s.subs.length}`;
+  [$('next'),$('mnext')].forEach(b=>{b.textContent=K===FLAT.length-1?'Done':last?'Next stage →':'Next →';b.disabled=K===FLAT.length-1});
+  [$('prev'),$('mprev')].forEach(b=>b.disabled=K===0);
+  $('play').textContent=playT?'Pause':'Play stage';
+  document.querySelectorAll('#chips button').forEach(b=>{const i=+b.dataset.i;b.classList.toggle('on',i===x.i);b.classList.toggle('done',i<x.i)});
+  try{history.replaceState(null,'','#s'+(x.i+1)+'-'+(x.j+1))}catch(e){}
+}
+function cardsOf(i,j){return (D[i]&&D[i][j])||[]}
+const KC={s3:'s3',http:'http',python:'py',folder:'fs',file:'fs',log:'log',aws:'aws',settings:'set',bedrock:'br',lambda:'http'};
+const hj=t=>esc(t).split('\n').map(l=>l.replace(/(&quot;[^&\n]*?&quot;)(\s*:)/g,'<span class="jk">$1</span>$2').replace(/(^|\s)(#[^&<]*)$/,'$1<span class="jc">$2</span>')).join('\n');
+function dataPanel(){
+  const x=FLAT[K],cards=cardsOf(x.i,x.j);
+  $('dHead').textContent=`Stage ${x.i+1}, step ${x.j+1} · ${x.u.c}`;
+  $('dCards').innerHTML=cards.map(c=>`<article class="dcard"><div class="dh"><span class="kind k-${KC[c[0].split(' ')[0].toLowerCase()]||'set'}">${esc(c[0])}</span><span class="dn">${esc(c[1])}</span></div>${c[2]?`<div class="dw">${esc(c[2])}</div>`:''}<pre>${hj(c[3])}</pre>${c[4]?`<p class="dnote">${esc(c[4])}</p>`:''}</article>`).join('')||'<p style="margin:0;color:var(--mut)">No data moves in this step.</p>';
+}
+function go(k){K=Math.max(0,Math.min(FLAT.length-1,k));sheet();paint()}
+function stopPlay(){if(playT){clearInterval(playT);playT=null;$('play').textContent='Play stage'}}
+$('next').onclick=$('mnext').onclick=()=>{stopPlay();go(K+1)};
+$('prev').onclick=$('mprev').onclick=()=>{stopPlay();go(K-1)};
+$('play').onclick=()=>{if(playT){stopPlay();return}
+  const i=FLAT[K].i;if(FLAT[K].j===ST[i].subs.length-1)go(firstOf(i));
+  playT=setInterval(()=>{const x=FLAT[K];if(x.j>=ST[x.i].subs.length-1){stopPlay();return}go(K+1)},2400);$('play').textContent='Pause'};
+$('subs').addEventListener('click',e=>{if(e.target.closest('#seed')){$('data').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});return}const li=e.target.closest('li');if(li){stopPlay();go(firstOf(FLAT[K].i)+ +li.dataset.j)}});
+document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;if(e.key==='ArrowRight'){stopPlay();go(K+1)}if(e.key==='ArrowLeft'){stopPlay();go(K-1)}});
+const ro=new ResizeObserver(()=>route(false));ro.observe(board);
+
+/* chips, one-minute story, files */
+$('chips').innerHTML=PH.map((p,pi)=>`<div class="ph"><span>${p}</span>${ST.map((s,i)=>s.ph===pi?`<button type="button" data-i="${i}" title="${esc(s.t)}" aria-label="Stage ${i+1}: ${esc(s.t)}">${i+1}</button>`:'').join('')}</div>`).join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b){stopPlay();go(firstOf(+b.dataset.i))}});
+$('one').innerHTML=ST.map((s,i)=>`<li data-i="${i}" tabindex="0"><div><b>${esc(s.t)}</b><span>${esc(s.why)}</span></div></li>`).join('');
+const jump=i=>{stopPlay();go(firstOf(i));$('board').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})};
+$('one').addEventListener('click',e=>{const li=e.target.closest('li');if(li)jump(+li.dataset.i)});
+$('one').addEventListener('keydown',e=>{const li=e.target.closest('li');if(li&&(e.key==='Enter'||e.key===' ')){e.preventDefault();jump(+li.dataset.i)}});
+$('fileRows').innerHTML=FILES.map(f=>`<tr><td data-l="File"><code>${esc(f[0]).replace(/_/g,'<wbr>_')}</code></td><td data-l="Runs on">${esc(f[1])}</td><td data-l="Job">${esc(f[2])}</td><td data-l="Stages" style="white-space:nowrap">${esc(f[3])}</td></tr>`).join('');
+
+const m=location.hash.match(/^#s(\d+)-(\d+)$/);
+let start=0;if(m){const i=+m[1]-1,j=+m[2]-1;const k=FLAT.findIndex(x=>x.i===i&&x.j===j);if(k>=0)start=k}
+go(start);
+}
+</script>
+</body>
+</html>

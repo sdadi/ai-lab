@@ -1,0 +1,9 @@
+datasets>=2.18.0
+transformers>=4.36.0,<4.37.0
+accelerate>=0.25.0
+Pillow>=10.0.0
+numpy>=1.24.0
+# FIX (Dec 2026): newer huggingface_hub (0.26+) removed "cached_download", which the
+# Hugging Face inference container still imports (via diffusers). Without this pin the
+# endpoint's worker crashes on start-up and every request times out after 60 seconds.
+huggingface_hub>=0.19.3,<0.26
